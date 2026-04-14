@@ -6,43 +6,56 @@ import os
 
 app = FastAPI()
 
-# ✅ CORS (Allow frontend)
+# ✅ CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # later you can restrict
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# ✅ Database Connection (Railway ENV)
-db = mysql.connector.connect(
-    host=os.getenv("MYSQLHOST"),
-    user=os.getenv("MYSQLUSER"),
-    password=os.getenv("MYSQLPASSWORD"),
-    database=os.getenv("MYSQLDATABASE"),
-    port=int(os.getenv("MYSQLPORT"))
-)
+# =========================
+# 🚀 SAFE DB CONNECTION
+# =========================
+def get_db():
+    try:
+        db = mysql.connector.connect(
+            host=os.getenv("MYSQLHOST"),
+            user=os.getenv("MYSQLUSER"),
+            password=os.getenv("MYSQLPASSWORD"),
+            database=os.getenv("MYSQLDATABASE"),
+            port=int(os.getenv("MYSQLPORT"))
+        )
+        return db, db.cursor(dictionary=True)
+    except Exception as e:
+        print("DB CONNECTION ERROR:", e)
+        return None, None
 
-cursor = db.cursor(dictionary=True)
 
-# ✅ Create temp folder
+# =========================
+# 📁 TEMP STORAGE
+# =========================
 UPLOAD_DIR = "/tmp"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
 # =========================
-# 🚀 GET ALL VIDEOS
+# 🚀 GET VIDEOS
 # =========================
 @app.get("/videos")
 def get_videos():
+    db, cursor = get_db()
+
+    if not db:
+        return []
+
     cursor.execute("SELECT * FROM videos")
-    data = cursor.fetchall()
-    return data
+    return cursor.fetchall()
 
 
 # =========================
-# 🚀 UPLOAD VIDEO + THUMBNAIL
+# 🚀 UPLOAD VIDEO
 # =========================
 @app.post("/upload")
 async def upload_video(
@@ -51,18 +64,20 @@ async def upload_video(
     file: UploadFile = File(...),
     thumbnail: UploadFile = File(...)
 ):
+    db, cursor = get_db()
+
+    if not db:
+        return {"error": "Database connection failed"}
+
     video_path = f"{UPLOAD_DIR}/{file.filename}"
     thumb_path = f"{UPLOAD_DIR}/{thumbnail.filename}"
 
-    # Save video
     with open(video_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
-    # Save thumbnail
     with open(thumb_path, "wb") as buffer:
         shutil.copyfileobj(thumbnail.file, buffer)
 
-    # Save in DB
     cursor.execute(
         "INSERT INTO videos (title, subject, filepath, thumbnail) VALUES (%s, %s, %s, %s)",
         (title, subject, video_path, thumb_path)
@@ -77,13 +92,19 @@ async def upload_video(
 # =========================
 @app.delete("/delete/{video_id}")
 def delete_video(video_id: int):
+    db, cursor = get_db()
+
+    if not db:
+        return {"error": "Database connection failed"}
+
     cursor.execute("DELETE FROM videos WHERE id = %s", (video_id,))
     db.commit()
+
     return {"message": "Deleted successfully"}
 
 
 # =========================
-# 🚀 ROOT (TEST)
+# 🚀 ROOT
 # =========================
 @app.get("/")
 def home():
