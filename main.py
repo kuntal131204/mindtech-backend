@@ -69,14 +69,9 @@ async def upload_video(
     if not db:
         return {"error": "Database connection failed"}
 
-    video_path = f"{UPLOAD_DIR}/{file.filename}"
-    thumb_path = f"{UPLOAD_DIR}/{thumbnail.filename}"
-
-    with open(video_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-
-    with open(thumb_path, "wb") as buffer:
-        shutil.copyfileobj(thumbnail.file, buffer)
+    # ❌ DO NOT SAVE FILES (Render problem)
+    video_path = file.filename
+    thumb_path = thumbnail.filename
 
     cursor.execute(
         "INSERT INTO videos (title, subject, filepath, thumbnail) VALUES (%s, %s, %s, %s)",
